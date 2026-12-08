@@ -1,4 +1,12 @@
-swiftly/*
+swiftly/.dart_tool
+swiftly/.idea
+swiftly/android
+swiftly/build
+swiftly/ios
+swiftly/linux
+swiftly/macos
+swiftly/web
+swiftly/windows
 .env
 backend/node_modules/*
 backend/dist/*
