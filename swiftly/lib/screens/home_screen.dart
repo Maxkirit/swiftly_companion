@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
-import '../api/api_error.dart';
 import '../auth/auth_service.dart';
+import '../widgets/error_view.dart';
+import '../widgets/top_banner.dart';
+import 'profile_screen.dart';
 
-/// Temporary main screen: proves the whole chain works by showing who is logged in (GET /v2/me).
-/// The real search and profile screens come later.
+/// First screen after login. Loads who is logged in (GET /v2/me) for the banner.
+/// The search will go in the body later.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.api, required this.auth});
 
@@ -25,53 +27,49 @@ class _HomeScreenState extends State<HomeScreen> {
     _me = widget.api.get('/v2/me'); // started once, not on every rebuild
   }
 
+  void _retry() => setState(() => _me = widget.api.get('/v2/me'));
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Swiftly Companion'),
-        actions: [
-          IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(Icons.logout),
-            onPressed: widget.auth.logout,
+    // The FutureBuilder wraps the whole Scaffold, because the banner needs the login too.
+    return FutureBuilder(
+      future: _me,
+      builder: (context, snapshot) {
+        final me = snapshot.data as Map<String, dynamic>?;
+        final myLogin = me?['login'] as String?;
+        return Scaffold(
+          appBar: TopBanner(
+            myLogin: myLogin,
+            onOpenMyProfile: myLogin == null
+                ? null
+                : () => ProfileScreen.open(
+                    context,
+                    api: widget.api,
+                    auth: widget.auth,
+                    myLogin: myLogin,
+                    login: myLogin,
+                  ),
+            onLogout: widget.auth.logout,
           ),
-        ],
-      ),
-      body: Center(
-        // FutureBuilder rebuilds when the Future finishes: loading -> data or error
-        child: FutureBuilder(
-          future: _me,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const CircularProgressIndicator();
-            }
-            if (snapshot.hasError) {
-              final error = snapshot.error;
-              return Text(
-                error is ApiError
-                    ? describe(error)
-                    : 'Unexpected error: $error',
-              );
-            }
-            final me = snapshot.data as Map<String, dynamic>;
-            return Text(
-              'Logged in as ${me['login']}',
-              style: Theme.of(context).textTheme.titleLarge,
-            );
-          },
-        ),
+          body: _body(snapshot, myLogin),
+        );
+      },
+    );
+  }
+
+  Widget _body(AsyncSnapshot<dynamic> snapshot, String? myLogin) {
+    if (snapshot.connectionState != ConnectionState.done) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (snapshot.hasError) {
+      return ErrorView(message: describeError(snapshot.error), onRetry: _retry);
+    }
+    return Center(
+      child: Text(
+        'Welcome, $myLogin!\nSearch is coming next.',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.titleLarge,
       ),
     );
   }
 }
-
-/// A message for every ApiError. No `default` case: the compiler checks we covered them all.
-String describe(ApiError error) => switch (error) {
-  NotFound() => 'Not found.',
-  Unauthorized() => 'Your session has ended. Please log in again.',
-  RateLimited() => 'Too many requests, try again in a moment.',
-  NetworkError() => 'No connection to 42. Check your internet.',
-  ServerError(:final statusCode) =>
-    '42 had a problem ($statusCode). Try again later.',
-};

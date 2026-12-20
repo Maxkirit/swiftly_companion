@@ -31,12 +31,12 @@ Flutter frontend.
 
 # TODO
 
-- OAuth2 + cloudflare worker
-- refresh token mechanics
-- API + pagination wrapper on client
-- login page
-- bottom banner with all available tabs
-- user profile page with all elems
+- ~~OAuth2 + cloudflare worker~~
+- ~~refresh token mechanics~~
+- API wrapper on client (~~requests, errors, retries~~; pagination not done yet)
+- ~~login page~~
+- ~~top banner: my login (opens my profile) + logout~~
+- ~~user profile page with all elems~~ (design choices in `zzz_my_doc.md`)
 - find the other feature for the 2nd page
   - match users with projects based on skills/levels/centers of interests ?
   - project tinder: based on filtered level / skills, cards with projects overviews, what it's good for or not, etc

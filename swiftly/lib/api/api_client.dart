@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -37,6 +38,27 @@ class ApiClient {
   /// GET apiUrl + path. Returns the decoded JSON: a Map for one object, a List for a list.
   Future<dynamic> get(String path, {Map<String, String>? query}) async {
     final uri = Uri.parse('$apiUrl$path').replace(queryParameters: query);
+    final res = await _send(uri);
+    return jsonDecode(res.body);
+  }
+
+  /// Downloads a file from 42, e.g. a profile picture, and returns its raw bytes.
+  /// 42's picture server (cdn.intra.42.fr) refuses requests without the token (403),
+  /// so pictures go through the same wrapper as API calls.
+  Future<Uint8List> getBytes(String url) async {
+    final uri = Uri.parse(url);
+    // Our token must never be sent anywhere else: the URL comes from API data, and
+    // anyone receiving the token could act as the user.
+    if (uri.scheme != 'https' || !uri.host.endsWith('.intra.42.fr')) {
+      throw ArgumentError.value(url, 'url', 'not a 42 address');
+    }
+    final res = await _send(uri);
+    return res.bodyBytes;
+  }
+
+  /// The wrapper itself: sends a GET with the token, and handles 401 / 429 / errors.
+  /// Returns only a successful (2xx) response.
+  Future<http.Response> _send(Uri uri) async {
     var renewed = false;
     var rateLimitRetries = 0;
 
@@ -48,7 +70,7 @@ class ApiClient {
       );
       final code = res.statusCode;
 
-      if (code >= 200 && code < 300) return jsonDecode(res.body);
+      if (code >= 200 && code < 300) return res;
 
       if (code == 401) {
         if (renewed) {

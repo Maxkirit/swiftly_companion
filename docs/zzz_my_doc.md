@@ -142,10 +142,56 @@ Known from the public mirror of the 42 docs (https://leeoocca.github.io/42apidoc
   - no token: login screen
 - **Logout:** clear the tokens from storage and memory. No revoke call to 42, and the 42 browser session is kept.
 
+## Profile screen and top banner (2026-12-20)
+
+API facts behind these choices (fields, pagination, rate limit, errors) are in `docs/42-api.md`, built from the saved 42 doc pages in `docs/`.
+
+### Data: one call per profile
+- `GET /v2/users/:login` returns everything the profile needs: picture, details, `cursus_users` (level, grade, skills) and `projects_users`. `:id` accepts a login. `GET /v2/me` returns the same fields for the logged-in user.
+- An unknown login gives `404`, so `NotFound`: the screen says "No 42 user with the login …" with **no Retry button** (retrying won't help). Every other error shows a message and a Retry button.
+- The JSON is read **once**, in `lib/models/user_profile.dart` (`UserProfile.fromJson`), into typed classes: `UserProfile`, `CursusInfo`, `Skill`, `ProjectResult`. Screens never touch raw JSON.
+- Missing data never crashes: no picture, no campus or no cursus gives `null` or an empty list, and the screen shows a placeholder.
+- **Not confirmed yet:** the shape of a skill. The docs never show one, so `{name, level}` is assumed. Check it against a real response.
+
+### Top banner (`lib/widgets/top_banner.dart`)
+- On every screen: app name, a **button with my login** that opens my profile, and a **logout** button.
+- The login shows `…` while `/v2/me` loads. On my own profile the button is disabled (no second copy stacked on top).
+- `AppBar` adds the back arrow by itself on pushed screens. That's the subject's "navigate back to the first view".
+- **Logout closes every pushed screen** (`navigatorKey` + `popUntil` in `main.dart`). Without it, `main.dart` swaps only the bottom screen, and a profile opened on top would stay visible after logout. This also covers the automatic logout when the refresh token is refused.
+
+### Navigation
+- `HomeScreen` (first view) loads `/v2/me` for the banner. Its body is a placeholder until search exists.
+- `ProfileScreen.open(...)` pushes a profile for any login: my own now, search results later.
+
+### Profile layout
+Top to bottom: header → cursus + level → details → skills → projects.
+
+| Section | Shows | Choices |
+|---|---|---|
+| Header | picture, name, login · campus | `image.versions.medium`, downloaded with the token (see below); a person icon while loading, on error, or without a picture. Campus = the one marked `is_primary`. |
+| Cursus + level | `Level 8 · 42 % · Cadet` and a bar | A picker appears only with more than one cursus. Opens on **42cursus** if the user has it, otherwise the newest cursus. Level and skills change with the picked cursus. |
+| Details | email, phone, wallet, evaluation points, location | The subject wants at least 4; we show 5. The email gets a full line (it's long). Phone: `null` → "Not shared", `"hidden"` → "Hidden". Location `null` → "Not at school". |
+| Skills | name, level, percentage, bar | Highest level first. |
+| Projects | name, mark, passed ✅ / failed ❌ | **Graded projects only** (`validated?` true or false, which is the subject's "completed, including failed ones"), sub-projects (`parent_id` set) hidden, only those of the picked cursus, newest first. Filter: All / Passed / Failed. |
+
+- **Profile picture needs the token.** `cdn.intra.42.fr` answers 403 without `Authorization: Bearer`, so Flutter's `NetworkImage` (which sends no token) shows nothing. The picture is downloaded with `ApiClient.getBytes(url)`, which uses the same wrapper as API calls (token, renewal on 401, 429 retries, `ApiError`), and shown with `MemoryImage`. Screens still never see the token.
+  - `getBytes` only accepts `https://….intra.42.fr` URLs. The URL comes from API data, and the token must never be sent anywhere else.
+  - The download starts once per profile (`late final` in `ProfileView`), not on every rebuild. A failed picture only logs `Profile picture failed: …` (`debugPrint`); the rest of the profile still shows.
+- **Level and percentage:** `8.42` = level 8, 42 %. Computed in hundredths (`splitLevel`), because `8.42` is stored as `8.41999…` and would show 41 %. Every bar shows progress toward the *next* level.
+- **Screen sizes:** under 720 px wide, one scrolling column. From 720 px (tablet, landscape), two columns: header, level and details on the left, skills and projects on the right, at most 1100 px wide. Long text ends in `…` instead of overflowing.
+- **Code split:** `profile_screen.dart` loads the data and arranges the sections. `ProfileView` keeps the two choices (cursus, filter) with `setState`. `widgets/profile_sections.dart` has one widget per section; they only display what they're given.
+
+### Tests
+- `test/user_profile_test.dart`: JSON reading (primary campus, main cursus, graded/sub-projects, missing data, `splitLevel`).
+- `test/auth_test.dart`: `getBytes` sends the token to the picture server and refuses any URL outside `*.intra.42.fr`.
+- `test/profile_view_test.dart`: renders `ProfileView` with fake data at phone (360 px) and tablet (1024 px) widths. It checks the level text, the filter, switching cursus, the two columns, and that the picture is downloaded once and shown. Overflowing text fails these tests.
+
 TODO NEXT TIME:
 - ~~backend: replace `backend/` with the wrangler project, set up `wrangler.jsonc`, add secrets~~ (done)
 - `npx wrangler login` (you), then delete the old `backend/.env` and `backend/src/.env`
 - ~~milestone 1: `/login` + `/callback`, log the token response field names~~ (done: there is a `refresh_token`)
 - ~~`/token` + `/refresh` on the Worker~~ (done, `bash backend/scripts/test-flow.sh` passes end to end)
 - ~~the Flutter side (`flutter_web_auth_2`, `AuthService`, the request wrapper, the errors)~~ (written, 9 unit tests pass with `flutter test`, the APK builds). You: try a real login on the emulator
-- then the real screens: search a login, then the profile (the temporary home screen only shows `Logged in as <login>`)
+- ~~the profile screen + top banner~~ (written and tried on the emulator 2026-12-20, 22 tests pass). You: commit
+- check the skill JSON shape on a real `/v2/users/<login>` response (see "Not confirmed yet" above)
+- the search screen: search a login, then open its profile (the home screen body is a placeholder)

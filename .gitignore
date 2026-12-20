@@ -9,3 +9,4 @@ swiftly/windows
 .env
 backend/node_modules/*
 backend/dist/*
+docs/42*

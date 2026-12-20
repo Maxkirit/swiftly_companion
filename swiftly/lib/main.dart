@@ -15,8 +15,20 @@ void main() {
   final api = ApiClient(auth: auth);
   auth.load(); // reads the saved tokens; status goes from loading to loggedIn or loggedOut
 
+  // On logout, close every screen opened on top (e.g. a profile). Without this, the login screen
+  // would appear underneath them and the user would still see the profile.
+  // Covers both the logout button and an automatic logout (refresh token refused).
+  auth.addListener(() {
+    if (auth.status == AuthStatus.loggedOut) {
+      navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    }
+  });
+
   runApp(MainApp(auth: auth, api: api));
 }
+
+/// A handle on the app's Navigator (the stack of screens), usable outside any widget.
+final navigatorKey = GlobalKey<NavigatorState>();
 
 // hot reload is r in terminal where app is running
 class MainApp extends StatelessWidget {
@@ -28,6 +40,7 @@ class MainApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       theme: ThemeData(colorSchemeSeed: Colors.red),
       // Rebuilds every time AuthService calls notifyListeners(), and picks the screen from the status.
       // Logging in, logging out, or a refused refresh token all switch the screen from here.

@@ -238,6 +238,35 @@ void main() {
       }
     });
 
+    test('getBytes: sends the token to 42\'s picture server', () async {
+      final client = MockClient((req) async {
+        expect(req.url.host, 'cdn.intra.42.fr');
+        expect(req.headers['Authorization'], 'Bearer access-old');
+        return http.Response.bytes([1, 2, 3], 200);
+      });
+      final (auth, _) = await loggedIn(tokens('old'), client);
+      final api = ApiClient(auth: auth, client: client);
+
+      expect(
+        await api.getBytes('https://cdn.intra.42.fr/users/x/medium_a.jpg'),
+        [1, 2, 3],
+      );
+    });
+
+    test('getBytes: never sends the token outside 42', () async {
+      final client = MockClient((_) async => fail('no HTTP call expected'));
+      final (auth, _) = await loggedIn(tokens('old'), client);
+      final api = ApiClient(auth: auth, client: client);
+
+      for (final url in [
+        'https://evil.example.com/a.jpg',
+        'https://intra.42.fr.evil.com/a.jpg', // looks like 42, isn't
+        'http://cdn.intra.42.fr/a.jpg', // not https
+      ]) {
+        expect(() => api.getBytes(url), throwsArgumentError);
+      }
+    });
+
     test('404 and 500 and no connection', () async {
       final answers = [
         () => http.Response('', 404),
