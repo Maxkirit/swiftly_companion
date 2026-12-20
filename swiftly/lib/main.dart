@@ -1,93 +1,46 @@
 import 'package:flutter/material.dart';
 
-import 'api_client.dart';
-import 'token_storage.dart';
+import 'api/api_client.dart';
+import 'auth/auth_service.dart';
+import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
 
 void main() {
-  runApp(const MainApp());
+  // code that runs before runApp (this call is done in runApp) can use android plugins and thus access secure storage
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // One AuthService and one ApiClient for the whole app, created outside the widget tree
+  // so they live as long as the app does. Screens receive them in their constructor.
+  final auth = AuthService();
+  final api = ApiClient(auth: auth);
+  auth.load(); // reads the saved tokens; status goes from loading to loggedIn or loggedOut
+
+  runApp(MainApp(auth: auth, api: api));
 }
 
 // hot reload is r in terminal where app is running
 class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, required this.auth, required this.api});
+
+  final AuthService auth;
+  final ApiClient api;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       theme: ThemeData(colorSchemeSeed: Colors.red),
-      home: Scaffold(
-        appBar: AppBar(title: Text('Hello World!, the world is smaaaall')),
-        body: const Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [LoginButton(), SizedBox(height: 16), TokenTestButtons()],
+      // Rebuilds every time AuthService calls notifyListeners(), and picks the screen from the status.
+      // Logging in, logging out, or a refused refresh token all switch the screen from here.
+      home: ListenableBuilder(
+        listenable: auth,
+        builder: (context, _) => switch (auth.status) {
+          AuthStatus.loading => const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
           ),
-        ),
+          AuthStatus.loggedOut => LoginScreen(auth: auth),
+          AuthStatus.loggedIn => HomeScreen(api: api, auth: auth),
+        },
       ),
-    );
-  }
-}
-
-class LoginButton extends StatelessWidget {
-  const LoginButton({super.key});
-
-  static const _api = ApiClient(baseUrl: 'https://httpbin.org');
-
-  @override
-  Widget build(BuildContext context) {
-    return ElevatedButton(
-      onPressed: () async {
-        // TODO: replace with the 42 OAuth flow
-        try {
-          final data = await _api.get(
-            '/get',
-            queryParameters: {'hello': 'world'},
-          );
-          debugPrint('Response: $data');
-        } catch (e) {
-          debugPrint('Request failed: $e');
-        }
-      },
-      child: const Text('Log in with 42 Intra'),
-    );
-  }
-}
-
-// Temporary: checks that tokens survive an app restart.
-class TokenTestButtons extends StatelessWidget {
-  const TokenTestButtons({super.key});
-
-  static const _tokens = TokenStorage();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        OutlinedButton(
-          onPressed: () async {
-            await _tokens.saveAccessToken('abc123');
-            debugPrint('Saved token');
-          },
-          child: const Text('Save'),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          onPressed: () async {
-            final token = await _tokens.readAccessToken();
-            debugPrint('Read token: $token');
-          },
-          child: const Text('Read'),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          onPressed: () async {
-            await _tokens.clear();
-            debugPrint('Cleared token');
-          },
-          child: const Text('Clear'),
-        ),
-      ],
     );
   }
 }

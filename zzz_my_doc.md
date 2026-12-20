@@ -147,4 +147,5 @@ TODO NEXT TIME:
 - `npx wrangler login` (you), then delete the old `backend/.env` and `backend/src/.env`
 - ~~milestone 1: `/login` + `/callback`, log the token response field names~~ (done: there is a `refresh_token`)
 - ~~`/token` + `/refresh` on the Worker~~ (done, `bash backend/scripts/test-flow.sh` passes end to end)
-- then the Flutter side (`flutter_web_auth_2`, `AuthService`, the request wrapper, the errors)
+- ~~the Flutter side (`flutter_web_auth_2`, `AuthService`, the request wrapper, the errors)~~ (written, 9 unit tests pass with `flutter test`, the APK builds). You: try a real login on the emulator
+- then the real screens: search a login, then the profile (the temporary home screen only shows `Logged in as <login>`)

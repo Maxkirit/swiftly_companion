@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Needed to reach the network in release builds (debug builds add it automatically) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="swiftly"
         android:name="${applicationName}"
@@ -23,6 +25,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- flutter_web_auth_2: catches the Worker's final redirect to swiftlycompanion42://callback?...
+             and hands the URL back to the app. The scheme must match callbackScheme in lib/config.dart. -->
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter android:label="flutter_web_auth_2">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="swiftlycompanion42" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
