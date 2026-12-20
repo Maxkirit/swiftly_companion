@@ -63,3 +63,24 @@ export async function encrypt(payload: object, secret: string): Promise<string> 
 	out.set(new Uint8Array(ct), iv.length);
 	return toB64url(out);
 }
+
+// Reverse of `encrypt`. Returns null if the value was changed, made with another key, or is malformed:
+// AES-GCM checks an authentication tag, so a single flipped bit makes decrypt throw.
+export async function decrypt<T>(token: string, secret: string): Promise<T | null> {
+	try {
+		const bytes = fromB64url(token);
+		const iv = bytes.slice(0, 12);
+		const ct = bytes.slice(12);
+		const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await aesKey(secret), ct);
+		return JSON.parse(dec.decode(pt)) as T;
+	} catch {
+		return null;
+	}
+}
+
+// ---- Hash ----
+
+// base64url(SHA-256(text)): how the app turns its verifier into the challenge.
+export async function sha256B64url(text: string): Promise<string> {
+	return toB64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text))));
+}

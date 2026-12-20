@@ -1,9 +1,10 @@
 // Stateless OAuth helper for the 42 API. See zzz_my_doc.md for the full flow.
-//   GET  /login?challenge=...   -> 302 to 42, sets the signed `oauth` cookie
-//   GET  /callback?code&state   -> trades the code for tokens, 302 to the app with an otc
-//   POST /token                 -> next step
+//   GET  /login?challenge=...        -> 302 to 42, sets the signed `oauth` cookie
+//   GET  /callback?code&state        -> trades the code for tokens, 302 to the app with an otc
+//   POST /token   { otc, verifier }  -> the tokens, as JSON
+//   POST /refresh { refresh_token }  -> new tokens, as JSON
 
-import { encrypt, randomB64url, sign, verify } from './crypto';
+import { decrypt, encrypt, randomB64url, sha256B64url, sign, verify } from './crypto';
 
 const AUTHORIZE_URL = 'https://api.intra.42.fr/oauth/authorize';
 const TOKEN_URL = 'https://api.intra.42.fr/oauth/token';
@@ -11,7 +12,12 @@ const COOKIE = 'oauth';
 const COOKIE_TTL = 600; // time the user has to log in at 42
 const OTC_TTL = 60; // time the app has to redeem the otc
 
+// base64url of 32 bytes -> 43 characters. Used for both the challenge and the verifier.
+const B64URL_32 = /^[A-Za-z0-9_-]{43}$/;
+
 type LoginCookie = { state: string; challenge: string; exp: number };
+type Tokens = { access_token: string; refresh_token: string; expires_in: number };
+type Otc = { tokens: Tokens; challenge: string; exp: number };
 
 const now = () => Math.floor(Date.now() / 1000); // seconds since epoch
 
@@ -24,21 +30,25 @@ export default {
 					return await login(url, env);
 				case 'GET /callback':
 					return await callback(request, url, env);
+				case 'POST /token':
+					return await token(request, env);
+				case 'POST /refresh':
+					return await refresh(request, env);
 				default:
 					return new Response('Not found', { status: 404 });
 			}
 		} catch (e) {
-			// e.g. a key that isn't valid base64. Never log env values here.
+			// e.g. a key that isn't valid base64, or 42 unreachable. Never log env values here.
 			console.error('unexpected error', e instanceof Error ? e.message : e);
-			return toApp(env, { error: 'server_error' });
+			// The browser routes (GET) must land back in the app; the app's own calls (POST) get JSON.
+			return request.method === 'GET' ? toApp(env, { error: 'server_error' }) : json({ error: 'server_error' }, 500);
 		}
 	},
 } satisfies ExportedHandler<Env>;
 
 async function login(url: URL, env: Env): Promise<Response> {
 	const challenge = url.searchParams.get('challenge');
-	// base64url of a SHA-256 hash: 32 bytes -> 43 characters
-	if (!challenge || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
+	if (!challenge || !B64URL_32.test(challenge)) {
 		return toApp(env, { error: 'invalid_request' });
 	}
 
@@ -83,34 +93,70 @@ async function callback(request: Request, url: URL, env: Env): Promise<Response>
 		return toApp(env, { error: 'bad_state' });
 	}
 
+	const result = await askFortyTwo(env, {
+		grant_type: 'authorization_code',
+		code, //send back the code 42 auth server gives us
+		redirect_uri: env.REDIRECT_URI,
+	});
+	if (!result.ok) {
+		return toApp(env, { error: result.error === 'invalid_client' ? 'invalid_client' : 'exchange_failed' });
+	}
+
+	const otc = await encrypt({ tokens: result.tokens, challenge: saved.challenge, exp: now() + OTC_TTL } satisfies Otc, env.OTC_KEY);
+	return toApp(env, { otc });
+}
+
+// The app sends the otc from the redirect plus the verifier it kept in memory since /login.
+async function token(request: Request, env: Env): Promise<Response> {
+	const body = await readJson(request);
+	const otc = body?.otc;
+	const verifier = body?.verifier;
+	if (typeof otc !== 'string' || typeof verifier !== 'string' || !B64URL_32.test(verifier)) {
+		return json({ error: 'invalid_request' }, 400);
+	}
+
+	// All three failures get the same answer, so a caller learns nothing about which check failed.
+	const saved = await decrypt<Otc>(otc, env.OTC_KEY); // null if tampered or not ours
+	if (!saved || saved.exp < now() || (await sha256B64url(verifier)) !== saved.challenge) {
+		return json({ error: 'invalid_otc' }, 401);
+	}
+	return json(saved.tokens);
+}
+
+// The app sends its refresh token when the access token is about to expire.
+async function refresh(request: Request, env: Env): Promise<Response> {
+	const body = await readJson(request);
+	const refreshToken = body?.refresh_token;
+	if (typeof refreshToken !== 'string' || refreshToken === '') {
+		return json({ error: 'invalid_request' }, 400);
+	}
+
+	const result = await askFortyTwo(env, { grant_type: 'refresh_token', refresh_token: refreshToken });
+	if (result.ok) return json(result.tokens);
+	// invalid_grant: the refresh token is expired, revoked or already used -> the app must log in again.
+	// Anything else is our problem or 42's, not the user's, so the app should not log out for it.
+	return result.error === 'invalid_grant' ? json({ error: 'invalid_grant' }, 401) : json({ error: 'refresh_failed' }, 502);
+}
+
+// One POST to 42's token endpoint, used by both /callback and /refresh.
+// Adds our client credentials, and keeps only the three fields the app needs.
+async function askFortyTwo(
+	env: Env,
+	params: Record<string, string>,
+): Promise<{ ok: true; tokens: Tokens } | { ok: false; error: unknown }> {
 	const res = await fetch(TOKEN_URL, {
 		method: 'POST',
 		// a URLSearchParams body is sent as application/x-www-form-urlencoded
-		body: new URLSearchParams({
-			grant_type: 'authorization_code',
-			client_id: env.CLIENT_ID,
-			client_secret: env.CLIENT_SECRET,
-			code, //send back the code 42 auth server gives us
-			redirect_uri: env.REDIRECT_URI,
-		}),
+		body: new URLSearchParams({ ...params, client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET }),
 	});
-	const json = await res.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-
+	const data = await res.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
 	if (!res.ok) {
 		// `error` is a short code like "invalid_grant", safe to log
-		console.log('token exchange failed', res.status, json.error);
-		return toApp(env, { error: json.error === 'invalid_client' ? 'invalid_client' : 'exchange_failed' });
+		console.log(`42 token request (${params.grant_type}) failed`, res.status, data.error);
+		return { ok: false, error: data.error };
 	}
-
-	const otc = await encrypt(
-		{
-			tokens: { access_token: json.access_token, refresh_token: json.refresh_token, expires_in: json.expires_in },
-			challenge: saved.challenge,
-			exp: now() + OTC_TTL,
-		},
-		env.OTC_KEY,
-	);
-	return toApp(env, { otc });
+	const { access_token, refresh_token, expires_in } = data as Tokens;
+	return { ok: true, tokens: { access_token, refresh_token, expires_in } };
 }
 
 // Every end of the flow lands back in the app (swiftlycompanion42://callback?...),
@@ -125,6 +171,21 @@ function toApp(env: Env, params: Record<string, string>): Response {
 			'Set-Cookie': `${COOKIE}=; Path=/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
 		},
 	});
+}
+
+// no-store: responses holding tokens must never be cached by anything in between
+function json(data: unknown, status = 200): Response {
+	return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+// The request body as an object, or null if it isn't valid JSON.
+async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+	try {
+		const data = await request.json();
+		return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : null;
+	} catch {
+		return null;
+	}
 }
 
 function readCookie(request: Request, name: string): string | null {
