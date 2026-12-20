@@ -109,6 +109,8 @@ Notes:
 - if it has a `refresh_token`, build `/refresh` as in the diagram
 - if not, "renewing" = throw `Unauthorized`, which sends the user to the login screen (one tap, since the 42 browser session is kept). The wrapper never opens a browser by itself.
 
+**Result (2026-12-20):** 42 does send a refresh token. The token response fields are `access_token`, `token_type`, `expires_in`, `refresh_token`, `scope`, `created_at`, `secret_valid_until`. So we build `/refresh`.
+
 Known from the public mirror of the 42 docs (https://leeoocca.github.io/42apidocs/):
 - access tokens expire after 2 h (`expires_in: 7200`)
 - limits: 2 requests/s and 1200/hour per 42 app
@@ -139,5 +141,5 @@ Known from the public mirror of the 42 docs (https://leeoocca.github.io/42apidoc
 TODO NEXT TIME:
 - ~~backend: replace `backend/` with the wrangler project, set up `wrangler.jsonc`, add secrets~~ (done)
 - `npx wrangler login` (you), then delete the old `backend/.env` and `backend/src/.env`
-- milestone 1: `/login` + `/callback`, log the token response field names, so we know whether there's a refresh token
+- ~~milestone 1: `/login` + `/callback`, log the token response field names~~ (done: there is a `refresh_token`)
 - then `/token`, the Flutter side (`flutter_web_auth_2`, `AuthService`, the request wrapper, the errors), and `/refresh` if a refresh token exists
