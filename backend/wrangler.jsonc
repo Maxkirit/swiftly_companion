@@ -1,0 +1,11 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "swiftly-companion",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-16",
+	"observability": {
+		"enabled": true,
+	},
+	// does not replace env var in current worker (put by hand online)
+	"keep_vars": true,
+}

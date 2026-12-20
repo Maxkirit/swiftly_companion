@@ -4,7 +4,8 @@
 - cloudflare worker will run as minimal backend to do the oauth exchange
 - client id and oauth link are in env var in cloudflare
 - client_secret is in cloudflare secrets
-
+- Run npm run cf-typegen again whenever you change wrangler.jsonc
+- npm run deploy and npm run tail for logs
 ## frontend
 
 - api client that wraps requests around the http dart package
@@ -91,8 +92,8 @@ Notes:
 - **Worker:** `swiftly-companion` on `workers.dev`. Registered 42 callback: `https://swiftly-companion.maximeturgeon.workers.dev/callback`
 - Plain TypeScript `fetch` handler (no framework), created with `npm create cloudflare` to replace the Node/dotenv stub. `wrangler` is a dev dependency of `backend/`.
 - **Dev loop:** test only against the deployed Worker: `npx wrangler deploy`, then watch logs with `npx wrangler tail`. No `.dev.vars`, no `.env`.
-- **Plain variables** (`vars` in `wrangler.jsonc`): `CLIENT_ID`, `REDIRECT_URI`, the app's callback scheme
-- **Secrets** (`npx wrangler secret put`): `CLIENT_SECRET`, `COOKIE_KEY`, `OTC_KEY`
+- **Plain variables**, set in the Cloudflare dashboard: `CLIENT_ID`, `REDIRECT_URI`, `APP_CALLBACK`. `wrangler.jsonc` has `keep_vars: true` so `wrangler deploy` doesn't delete them. Their types are in `backend/src/env.d.ts`.
+- **Secrets**, set in the dashboard (or `npx wrangler secret put`): `CLIENT_SECRET`, `COOKIE_KEY`, `OTC_KEY`
   - generate the keys with `openssl rand -base64 32 | npx wrangler secret put COOKIE_KEY` (same for `OTC_KEY`). Each is 32 random bytes and they must be different.
 - **Scope:** `public` only (the 42 app is registered for that)
 - Watch the 42 app's `secret_valid_until`: once the client secret expires, logins fail with `invalid_client`. Generate a new secret before then and `wrangler secret put` it.
@@ -136,6 +137,7 @@ Known from the public mirror of the 42 docs (https://leeoocca.github.io/42apidoc
 - **Logout:** clear the tokens from storage and memory. No revoke call to 42, and the 42 browser session is kept.
 
 TODO NEXT TIME:
-- backend: replace `backend/` with the wrangler project, set up `wrangler.jsonc`, `npx wrangler login`, add secrets
+- ~~backend: replace `backend/` with the wrangler project, set up `wrangler.jsonc`, add secrets~~ (done)
+- `npx wrangler login` (you), then delete the old `backend/.env` and `backend/src/.env`
 - milestone 1: `/login` + `/callback`, log the token response field names, so we know whether there's a refresh token
 - then `/token`, the Flutter side (`flutter_web_auth_2`, `AuthService`, the request wrapper, the errors), and `/refresh` if a refresh token exists
