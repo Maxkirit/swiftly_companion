@@ -21,7 +21,7 @@ Paraphrase of the subject's documentation:
 
 ### Bonus
 
-recreate token at expiration fate --> token refresh mechanics
+recreate token at expiration date --> token refresh mechanics
 
 # rough architecture
 
@@ -37,6 +37,7 @@ Flutter frontend.
 - ~~login page~~
 - ~~top banner: my login (opens my profile) + logout~~
 - ~~user profile page with all elems~~ (design choices in `zzz_my_doc.md`)
+- ~~search screen: type a login, open its profile~~
 - find the other feature for the 2nd page
   - match users with projects based on skills/levels/centers of interests ?
   - project tinder: based on filtered level / skills, cards with projects overviews, what it's good for or not, etc

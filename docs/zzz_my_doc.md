@@ -186,6 +186,17 @@ Top to bottom: header → cursus + level → details → skills → projects.
 - `test/auth_test.dart`: `getBytes` sends the token to the picture server and refuses any URL outside `*.intra.42.fr`.
 - `test/profile_view_test.dart`: renders `ProfileView` with fake data at phone (360 px) and tablet (1024 px) widths. It checks the level text, the filter, switching cursus, the two columns, and that the picture is downloaded once and shown. Overflowing text fails these tests.
 
+## Search screen (2026-12-20)
+
+The body of `HomeScreen` (the first view). Kept as simple as possible.
+
+- A field and a **Search** button, centered, at most 400 px wide. The keyboard's Enter key searches too.
+- The input is **trimmed and lowercased** (42 logins are lowercase; phone keyboards add capitals and spaces). Nothing else is checked: `ProfileScreen` already encodes the login in the URL.
+- **Empty input:** "Enter a login" under the field, no navigation. The message goes away as soon as you type.
+- Otherwise it calls `ProfileScreen.open(login: …)`. The search screen makes **no API call of its own**: an unknown login is the profile screen's `NotFound` message ("No 42 user with the login …"), then back.
+- The typed text stays in the field, so a typo is fixed by going back and changing one letter. No search history.
+- `test/home_search_test.dart`: empty search shows the error; `"  MTurgeon2 "` asks for `/v2/users/mturgeon2` and shows the not-found message.
+
 TODO NEXT TIME:
 - ~~backend: replace `backend/` with the wrangler project, set up `wrangler.jsonc`, add secrets~~ (done)
 - `npx wrangler login` (you), then delete the old `backend/.env` and `backend/src/.env`
@@ -194,4 +205,4 @@ TODO NEXT TIME:
 - ~~the Flutter side (`flutter_web_auth_2`, `AuthService`, the request wrapper, the errors)~~ (written, 9 unit tests pass with `flutter test`, the APK builds). You: try a real login on the emulator
 - ~~the profile screen + top banner~~ (written and tried on the emulator 2026-12-20, 22 tests pass). You: commit
 - check the skill JSON shape on a real `/v2/users/<login>` response (see "Not confirmed yet" above)
-- the search screen: search a login, then open its profile (the home screen body is a placeholder)
+- ~~the search screen: search a login, then open its profile~~ (done, 24 tests pass). You: try it on the emulator, then commit
